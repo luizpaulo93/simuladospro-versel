@@ -19,7 +19,7 @@ interface StudentCourseViewProps {
 
 const StudentCourseView: React.FC<StudentCourseViewProps> = ({ student, school, cls, exams, submissions, subjects, skills, onBack, onTakeExam }) => {
     const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
-    const [viewMode, setViewMode] = useState<'list' | 'taking' | 'report'>('list');
+    const [viewMode, setViewMode] = useState<'list' | 'taking' | 'report' | 'missed'>('list');
 
     // Filter exams for this class
     const classExams = exams
@@ -47,8 +47,10 @@ const StudentCourseView: React.FC<StudentCourseViewProps> = ({ student, school, 
         const submission = submissions.find(s => s.examId === examId && s.studentId === student.id);
         setSelectedExamId(examId);
 
-        if (submission || exam.status === 'closed') {
+        if (submission) {
             setViewMode('report');
+        } else if (exam.status === 'closed') {
+            setViewMode('missed');
         } else {
             setViewMode('taking');
         }
@@ -68,6 +70,41 @@ const StudentCourseView: React.FC<StudentCourseViewProps> = ({ student, school, 
             setViewMode('report');
         }
     };
+
+    if (viewMode === 'missed' && selectedExamId) {
+        const exam = exams.find(e => e.id === selectedExamId);
+        if (!exam) return null;
+
+        return (
+            <div className="min-h-screen bg-gray-50 flex flex-col">
+                <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
+                    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center">
+                        <button onClick={() => { setViewMode('list'); setSelectedExamId(null); }} className="text-gray-400 hover:text-gray-600 transition-colors">
+                            <ArrowLeft className="w-5 h-5" />
+                        </button>
+                    </div>
+                </header>
+                <main className="flex-1 flex items-center justify-center px-4 py-12">
+                    <div className="bg-white rounded-3xl shadow-xl border-t-4 border-red-400 p-10 text-center flex flex-col items-center w-full max-w-md">
+                        <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center text-5xl mb-5">
+                            😔
+                        </div>
+                        <h2 className="text-2xl font-bold text-gray-900 mb-2">Você perdeu este simulado</h2>
+                        <p className="text-gray-500 text-sm mb-2">
+                            O prazo para responder <span className="font-semibold text-gray-700">{exam.title}</span> foi encerrado e não encontramos sua entrega.
+                        </p>
+                        <p className="text-gray-400 text-xs mb-6">Não perca o próximo! Fique atento aos prazos de entrega.</p>
+                        <button
+                            onClick={() => { setViewMode('list'); setSelectedExamId(null); }}
+                            className="px-8 py-3 bg-gray-900 hover:bg-gray-800 text-white font-bold rounded-xl transition-colors"
+                        >
+                            Voltar ao Painel
+                        </button>
+                    </div>
+                </main>
+            </div>
+        );
+    }
 
     if (viewMode === 'report' && selectedExamId) {
         const exam = exams.find(e => e.id === selectedExamId);

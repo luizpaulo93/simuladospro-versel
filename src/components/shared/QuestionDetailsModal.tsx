@@ -119,42 +119,57 @@ export const QuestionDetailsModal: React.FC<QuestionDetailsModalProps> = ({
                 )}
 
                 {/* Topics Information */}
-                {topic && (
-                    <div>
-                        <h4 className="flex items-center gap-2 font-bold text-gray-800 mb-3">
-                            <BookOpen className="w-4 h-4 text-primary" />
-                            Mapeamento Pedagógico
-                        </h4>
-                        <div className="bg-white border text-sm border-gray-100 rounded-xl overflow-hidden shadow-sm">
-                            {exam.type === 'ENEM' && (
-                                <div className="grid grid-cols-3 border-b border-gray-50 p-3">
-                                    <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Área</span></div>
-                                    <div className="col-span-2 pl-3 font-semibold text-gray-800">{topic.area || 'Não definida'}</div>
-                                </div>
-                            )}
-                            <div className="grid grid-cols-3 border-b border-gray-50 p-3">
-                                <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Disciplina</span></div>
-                                <div className="col-span-2 pl-3 font-semibold text-gray-800">{topic.disciplines?.join(', ') || 'Não definida'}</div>
+                {topic && (() => {
+                    const hasArea = exam.type === 'ENEM' && topic.area;
+                    const hasDiscipline = topic.disciplines && topic.disciplines.length > 0 && topic.disciplines[0];
+                    const hasSubject = !!(subjectName && subjectName !== topic?.subjectId);
+                    const hasCustomSubject = !!topic.customSubject;
+                    const hasSkill = !!(topic.skillId && skillName && skillName !== topic.skillId);
+                    const hasAnyContent = hasArea || hasDiscipline || hasSubject || hasCustomSubject || hasSkill;
+
+                    if (!hasAnyContent) return null;
+
+                    return (
+                        <div>
+                            <h4 className="flex items-center gap-2 font-bold text-gray-800 mb-3">
+                                <BookOpen className="w-4 h-4 text-primary" />
+                                Mapeamento Pedagógico
+                            </h4>
+                            <div className="bg-white border text-sm border-gray-100 rounded-xl overflow-hidden shadow-sm">
+                                {hasArea && (
+                                    <div className="grid grid-cols-3 border-b border-gray-50 p-3">
+                                        <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Área</span></div>
+                                        <div className="col-span-2 pl-3 font-semibold text-gray-800">{topic.area}</div>
+                                    </div>
+                                )}
+                                {hasDiscipline && (
+                                    <div className="grid grid-cols-3 border-b border-gray-50 p-3">
+                                        <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Disciplina</span></div>
+                                        <div className="col-span-2 pl-3 font-semibold text-gray-800">{topic.disciplines!.join(', ')}</div>
+                                    </div>
+                                )}
+                                {hasSubject && (
+                                    <div className={`grid grid-cols-3 p-3 bg-gray-50/50 ${(hasCustomSubject || hasSkill) ? 'border-b border-gray-50' : ''}`}>
+                                        <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Objeto do Conhecimento</span></div>
+                                        <div className="col-span-2 pl-3 font-semibold text-gray-800">{subjectName}</div>
+                                    </div>
+                                )}
+                                {hasCustomSubject && (
+                                    <div className={`grid grid-cols-3 p-3 bg-orange-50/30 ${hasSkill ? 'border-b border-gray-50' : ''}`}>
+                                        <div className="col-span-1 border-r border-gray-100"><span className="text-orange-700 font-medium">Assunto Específico</span></div>
+                                        <div className="col-span-2 pl-3 font-semibold text-gray-800">{topic.customSubject}</div>
+                                    </div>
+                                )}
+                                {hasSkill && (
+                                    <div className="grid grid-cols-3 p-3">
+                                        <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Habilidade</span></div>
+                                        <div className="col-span-2 pl-3 font-semibold text-gray-800">{skillName}</div>
+                                    </div>
+                                )}
                             </div>
-                            <div className="grid grid-cols-3 border-b border-gray-50 p-3 bg-gray-50/50">
-                                <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Objeto do Conhecimento</span></div>
-                                <div className="col-span-2 pl-3 font-semibold text-gray-800">{subjectName || 'Não definido'}</div>
-                            </div>
-                            {topic.customSubject && (
-                                <div className="grid grid-cols-3 border-b border-gray-50 p-3 bg-orange-50/30">
-                                    <div className="col-span-1 border-r border-gray-100"><span className="text-orange-700 font-medium">Assunto (Específico)</span></div>
-                                    <div className="col-span-2 pl-3 font-semibold text-gray-800">{topic.customSubject}</div>
-                                </div>
-                            )}
-                            {exam.type === 'ENEM' && (
-                                <div className="grid grid-cols-3 p-3">
-                                    <div className="col-span-1 border-r border-gray-100"><span className="text-gray-500 font-medium">Habilidade</span></div>
-                                    <div className="col-span-2 pl-3 font-semibold text-gray-800">{skillName || 'Não definida'}</div>
-                                </div>
-                            )}
                         </div>
-                    </div>
-                )}
+                    );
+                })()}
 
                 {/* Alternatives Distribution */}
                 {stat && stat.alternativesDistribution && (

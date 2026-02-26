@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { dbGet, dbSet } from './lib/supabaseClient';
 import LoginPage from './components/auth/LoginPage';
 import LandingPage from './components/landing/LandingPage';
 import AdminPanel from './components/admin/AdminPanel';
@@ -8,6 +9,7 @@ import { School, Collaborator, ActivityLog, Subject, Skill, Class, Student, Exam
 import StudentDashboard from './components/student/StudentDashboard';
 import StudentCourseView from './components/student/StudentCourseView';
 import StudentEvolutionDashboard from './components/student/StudentEvolutionDashboard';
+import StudyPlannerBoard from './components/student/StudyPlannerBoard';
 
 const App: React.FC = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -15,6 +17,7 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<Collaborator | School | Student | null>(null);
   const [selectedStudentCourse, setSelectedStudentCourse] = useState<Student | null>(null);
   const [viewingEvolution, setViewingEvolution] = useState<Student | null>(null);
+  const [viewingPlanner, setViewingPlanner] = useState<Student | null>(null);
 
   // --- STATE MANAGEMENT ("Database") ---
 
@@ -86,45 +89,26 @@ const App: React.FC = () => {
     }
   ]);
 
-  // STORE REAL STUDENT SUBMISSIONS
+  // STORE REAL STUDENT SUBMISSIONS — backed by Supabase for cross-device sync
   const [examSubmissions, setExamSubmissions] = useState<ExamSubmission[]>([]);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Initialize mock submissions for existing exams to populate stats
-  useEffect(() => {
-    // Generate mock submissions for 'Simulado hoje' (e1) if empty
-    if (examSubmissions.length === 0 && students.length > 0) {
-      const exam = exams.find(e => e.id === 'e1');
-      if (exam) {
-        const submissions: ExamSubmission[] = [];
-        const participatingStudents = students.filter(s => exam.classIds.includes(s.classId));
-
-        // Simulate entries for 3 students
-        participatingStudents.slice(0, 3).forEach(student => {
-          const answers: Record<number, string> = {};
-          for (let i = 1; i <= exam.questionCount; i++) {
-            // Random answer generation
-            const options = ['A', 'B', 'C', 'D', 'E'];
-            // 50% chance of being correct to create variance
-            const isCorrect = Math.random() > 0.5;
-            answers[i] = isCorrect
-              ? (exam.answerKey[i] || 'A')
-              : options.filter(o => o !== (exam.answerKey[i] || 'A'))[Math.floor(Math.random() * 4)];
-          }
-          submissions.push({
-            id: Math.random().toString(36).substr(2, 9),
-            examId: exam.id,
-            studentId: student.id,
-            answers,
-            submittedAt: new Date().toISOString()
-          });
-        });
-        setExamSubmissions(submissions);
-
-        // Update delivery count in exam object to match
-        setExams(prev => prev.map(e => e.id === 'e1' ? { ...e, deliveryCount: 3 } : e));
-      }
+  // Load submissions from Supabase and keep polling to reflect submissions from other devices
+  const loadSubmissions = useCallback(async () => {
+    const remote = await dbGet<ExamSubmission[]>('app_submissions');
+    if (remote && Array.isArray(remote)) {
+      setExamSubmissions(remote);
     }
   }, []);
+
+  useEffect(() => {
+    loadSubmissions();
+    // Poll every 5 seconds so the professor's view updates automatically
+    pollIntervalRef.current = setInterval(loadSubmissions, 5000);
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+    };
+  }, [loadSubmissions]);
 
   const [collaborators, setCollaborators] = useState<Collaborator[]>([
     {
@@ -146,70 +130,71 @@ const App: React.FC = () => {
   ]);
 
   const [subjects, setSubjects] = useState<Subject[]>([
-    // MATEMÁTICA (Objetos de Conhecimento Oficiais)
-    { id: 'obj_mat_1', name: 'Conhecimentos numéricos: operações em conjuntos numéricos (naturais, inteiros, racionais e reais), desigualdades, divisibilidade, fatoração, razões e proporções, porcentagem e juros, relações de dependência entre grandezas, sequências e progressões, princípios de contagem', area: 'Matemática', discipline: 'Matemática' },
-    { id: 'obj_mat_2', name: 'Conhecimentos geométricos: características das figuras geométricas planas e espaciais; grandezas, unidades de medida e escalas; comprimentos, áreas e volumes; ângulos; posições de retas; simetrias de figuras planas ou espaciais; congruência e semelhança de triângulos; teorema de Tales; relações métricas nos triângulos; circunferências; trigonometria do ângulo agudo', area: 'Matemática', discipline: 'Matemática' },
-    { id: 'obj_mat_3', name: 'Conhecimentos de estatística e probabilidade: representação e análise de dados; medidas de tendência central (médias, moda e mediana); desvios e variância; noções de probabilidade', area: 'Matemática', discipline: 'Matemática' },
-    { id: 'obj_mat_4', name: 'Conhecimentos algébricos: gráficos e funções; funções algébricas do 1.º e do 2.º graus, polinomiais, racionais, exponenciais e logarítmicas; equações e inequações; relações no ciclo trigonométrico e funções trigonométricas', area: 'Matemática', discipline: 'Matemática' },
-    { id: 'obj_mat_5', name: 'Conhecimentos algébricos/geométricos: plano cartesiano; retas; circunferências; paralelismo e perpendicularidade, sistemas de equações', area: 'Matemática', discipline: 'Matemática' },
-    // CIÊNCIAS DA NATUREZA - FÍSICA (Objetos de Conhecimento Oficiais)
-    { id: 'obj_cn_fis_1', name: 'Conhecimentos básicos e fundamentais - Noções de ordem de grandeza. Notação Científica. Sistema Internacional de Unidades. Metodologia de investigação: a procura de regularidades e de sinais na interpretação física do mundo. Observações e mensurações: representação de grandezas físicas como grandezas mensuráveis. Ferramentas básicas: gráficos e vetores. Conceituação de grandezas vetoriais e escalares. Operações básicas com vetores.', area: 'Ciências da Natureza', discipline: 'Física' },
-    { id: 'obj_cn_fis_2', name: 'O movimento, o equilíbrio e a descoberta de leis físicas - Grandezas fundamentais da mecânica: tempo, espaço, velocidade e aceleração. Relação histórica entre força e movimento. Descrições do movimento e sua interpretação: quantificação do movimento e sua descrição matemática e gráfica. Casos especiais de movimentos e suas regularidades observáveis. Conceito de inércia. Noção de sistemas de referência inerciais e não inerciais. Noção dinâmica de massa e quantidade de movimento (momento linear). Força e variação da quantidade de movimento. Leis de Newton. Centro de massa e a idéia de ponto material. Conceito de forças externas e internas. Lei de conservação da quantidade de movimento (momento linear) e teorema do impulso. Momento de uma força (torque). Condições de equilíbrio estático de ponto material e de corpos rígidos. Força de atrito, força peso, força normal de contato e tração. Diagramas de forças. Identificação das forças que atuam nos movimentos circulares. Noção de força centrípeta e sua quantificação. A hidrostática: aspectos históricos e variáveis relevantes. Empuxo. Princípios de Pascal, Arquimedes e Stevin: condições de flutuação, relação entre diferença de nível e pressão hidrostática.', area: 'Ciências da Natureza', discipline: 'Física' },
-    { id: 'obj_cn_fis_3', name: 'Energia, trabalho e potência - Conceituação de trabalho, energia e potência. Conceito de energia potencial e de energia cinética. Conservação de energia mecânica e dissipação de energia. Trabalho da força gravitacional e energia potencial gravitacional. Forças conservativas e dissipativas.', area: 'Ciências da Natureza', discipline: 'Física' },
-    { id: 'obj_cn_fis_4', name: 'A Mecânica e o funcionamento do Universo - Força peso. Aceleração gravitacional. Lei da Gravitação Universal. Leis de Kepler. Movimentos de corpos celestes. Influência na Terra: marés e variações climáticas. Concepções históricas sobre a origem do universo e sua evolução.', area: 'Ciências da Natureza', discipline: 'Física' },
-    { id: 'obj_cn_fis_5', name: 'Fenômenos Elétricos e Magnéticos - Carga elétrica e corrente elétrica. Lei de Coulomb. Campo elétrico e potencial elétrico. Linhas de campo. Superfícies equipotenciais. Poder das pontas. Blindagem. Capacitores. Efeito Joule. Lei de Ohm. Resistência elétrica e resistividade. Relações entre grandezas elétricas: tensão, corrente, potência e energia. Circuitos elétricos simples. Correntes contínua e alternada. Medidores elétricos. Representação gráfica de circuitos. Símbolos convencionais. Potência e consumo de energia em dispositivos elétricos. Campo magnético. Imãs permanentes. Linhas de campo magnético. Campo magnético terrestre.', area: 'Ciências da Natureza', discipline: 'Física' },
-    { id: 'obj_cn_fis_6', name: 'Oscilações, ondas, óptica e radiação - Feixes e frentes de ondas. Reflexão e refração. Óptica geométrica: lentes e espelhos. Formação de imagens. Instrumentos ópticos simples. Fenômenos ondulatórios. Pulsos e ondas. Período, frequência, ciclo. Propagação: relação entre velocidade, frequência e comprimento de onda. Ondas em diferentes meios de propagação.', area: 'Ciências da Natureza', discipline: 'Física' },
-    { id: 'obj_cn_fis_7', name: 'O calor e os fenômenos térmicos - Conceitos de calor e de temperatura. Escalas termométricas. Transferência de calor e equilíbrio térmico. Capacidade calorífica e calor específico. Condução do calor. Dilatação térmica. Mudanças de estado físico e calor latente de transformação. Comportamento de Gases ideais. Máquinas térmicas. Ciclo de Carnot. Leis da Termodinâmica. Aplicações e fenômenos térmicos de uso cotidiano. Compreensão de fenômenos climáticos relacionados ao ciclo da água.', area: 'Ciências da Natureza', discipline: 'Física' },
+    // MATEMÁTICA
+    { id: 'obj_mat_1', name: 'Conhecimentos numéricos', area: 'Matemática', discipline: 'Matemática' },
+    { id: 'obj_mat_2', name: 'Conhecimentos geométricos', area: 'Matemática', discipline: 'Matemática' },
+    { id: 'obj_mat_3', name: 'Conhecimentos de estatística e probabilidade', area: 'Matemática', discipline: 'Matemática' },
+    { id: 'obj_mat_4', name: 'Conhecimentos algébricos', area: 'Matemática', discipline: 'Matemática' },
+    { id: 'obj_mat_5', name: 'Conhecimentos algébricos/geométricos', area: 'Matemática', discipline: 'Matemática' },
 
-    // CIÊNCIAS DA NATUREZA - QUÍMICA (Objetos de Conhecimento Oficiais)
-    { id: 'obj_cn_qui_1', name: 'Transformações Químicas - Evidências de transformações químicas. Interpretando transformações químicas. Sistemas Gasosos: Lei dos gases. Equação geral dos gases ideais, Princípio de Avogadro, conceito de molécula; massa molar, volume molar dos gases. Teoria cinética dos gases. Misturas gasosas. Modelo corpuscular da matéria. Modelo atômico de Dalton. Natureza elétrica da matéria: Modelo Atômico de Thomson, Rutherford, Rutherford-Bohr. Átomos e sua estrutura. Número atômico, número de massa, isótopos, massa atômica. Elementos químicos e Tabela Periódica. Reações químicas.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_2', name: 'Representação das transformações químicas - Fórmulas químicas. Balanceamento de equações químicas. Aspectos quantitativos das transformações químicas. Leis ponderais das reações químicas. Determinação de fórmulas químicas. Grandezas Químicas: massa, volume, mol, massa molar, constante de Avogadro. Cálculos estequiométricos.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_3', name: 'Materiais, suas propriedades e usos - Propriedades de materiais. Estados físicos de materiais. Mudanças de estado. Misturas: tipos e métodos de separação. Substâncias químicas: classificação e características gerais. Metais e Ligas metálicas. Ferro, cobre e alumínio. Ligações metálicas. Substâncias iônicas: características e propriedades. Substâncias iônicas do grupo: cloreto, carbonato, nitrato e sulfato. Ligação iônica. Substâncias moleculares: características e propriedades. Substâncias moleculares: H2, O2, N2, Cl2, NH3, H2O, HCl, CH4. Ligação Covalente. Polaridade de moléculas. Forças intermoleculares. Relação entre estruturas, propriedade e aplicação das substâncias.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_4', name: 'Água - Ocorrência e importância na vida animal e vegetal. Ligação, estrutura e propriedades. Sistemas em Solução Aquosa: Soluções verdadeiras, soluções coloidais e suspensões. Solubilidade. Concentração das soluções. Aspectos qualitativos das propriedades coligativas das soluções. Ácidos, Bases, Sais e Óxidos: definição, classificação, propriedades, formulação e nomenclatura. Conceitos de ácidos e base. Principais propriedades dos ácidos e bases: indicadores, condutibilidade elétrica, reação com metais, reação de neutralização.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_5', name: 'Transformações Químicas e Energia - Transformações químicas e energia calorífica. Calor de reação. Entalpia. Equações termoquímicas. Lei de Hess. Transformações químicas e energia elétrica. Reação de oxirredução. Potenciais padrão de redução. Pilha. Eletrólise. Leis de Faraday. Transformações nucleares. Conceitos fundamentais da radioatividade. Reações de fissão e fusão nuclear. Desintegração radioativa e radioisótopos.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_6', name: 'Dinâmica das Transformações Químicas - Transformações Químicas e velocidade. Velocidade de reação. Energia de ativação. Fatores que alteram a velocidade de reação: concentração, pressão, temperatura e catalisador.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_7', name: 'Transformação Química e Equilíbrio - Caracterização do sistema em equilíbrio. Constante de equilíbrio. Produto iônico da água, equilíbrio ácido-base e pH. Solubilidade dos sais e hidrólise. Fatores que alteram o sistema em equilíbrio. Aplicação da velocidade e do equilíbrio químico no cotidiano.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_8', name: 'Compostos de Carbono - Características gerais dos compostos orgânicos. Principais funções orgânicas. Estrutura e propriedades de Hidrocarbonetos. Estrutura e propriedades de compostos orgânicos oxigenados. Fermentação. Estrutura e propriedades de compostos orgânicos nitrogenados. Macromoléculas naturais e sintéticas. Noções básicas sobre polímeros. Amido, glicogênio e celulose. Borracha natural e sintética. Polietileno, poliestireno, PVC, Teflon, náilon. Óleos e gorduras, sabões e detergentes sintéticos. Proteínas e enzimas.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_9', name: 'Relações da Química com as Tecnologias, a Sociedade e o Meio Ambiente - Química no cotidiano. Química na agricultura e na saúde. Química nos alimentos. Química e ambiente. Aspectos científico-tecnológicos, socioeconômicos e ambientais associados à obtenção ou produção de substâncias químicas. Indústria Química: obtenção e utilização do cloro, hidróxido de sódio, ácido sulfúrico, amônia e ácido nítrico. Mineração e Metalurgia. Poluição e tratamento de água. Poluição atmosférica. Contaminação e proteção do ambiente.', area: 'Ciências da Natureza', discipline: 'Química' },
-    { id: 'obj_cn_qui_10', name: 'Energias Químicas no Cotidiano - Petróleo, gás natural e carvão. Madeira e hulha. Biomassa. Biocombustíveis. Impactos ambientais de combustíveis fosseis. Energia nuclear. Lixo atômico. Vantagens e desvantagens do uso de energia nuclear.', area: 'Ciências da Natureza', discipline: 'Química' },
+    // CIÊNCIAS DA NATUREZA - FÍSICA
+    { id: 'obj_cn_fis_1', name: 'Conhecimentos básicos e fundamentais', area: 'Ciências da Natureza', discipline: 'Física' },
+    { id: 'obj_cn_fis_2', name: 'O movimento, o equilíbrio e a descoberta de leis físicas', area: 'Ciências da Natureza', discipline: 'Física' },
+    { id: 'obj_cn_fis_3', name: 'Energia, trabalho e potência', area: 'Ciências da Natureza', discipline: 'Física' },
+    { id: 'obj_cn_fis_4', name: 'A Mecânica e o funcionamento do Universo', area: 'Ciências da Natureza', discipline: 'Física' },
+    { id: 'obj_cn_fis_5', name: 'Fenômenos Elétricos e Magnéticos', area: 'Ciências da Natureza', discipline: 'Física' },
+    { id: 'obj_cn_fis_6', name: 'Oscilações, ondas, óptica e radiação', area: 'Ciências da Natureza', discipline: 'Física' },
+    { id: 'obj_cn_fis_7', name: 'O calor e os fenômenos térmicos', area: 'Ciências da Natureza', discipline: 'Física' },
 
-    // CIÊNCIAS DA NATUREZA - BIOLOGIA (Objetos de Conhecimento Oficiais)
-    { id: 'obj_cn_bio_1', name: 'Moléculas, células e tecidos - Estrutura e fisiologia celular: membrana, citoplasma e núcleo. Divisão celular. Aspectos bioquímicos das estruturas celulares. Aspectos gerais do metabolismo celular. Metabolismo energético: fotossíntese e respiração. Codificação da informação genética. Síntese protéica. Diferenciação celular. Principais tecidos animais e vegetais. Origem e evolução das células. Noções sobre células-tronco, clonagem e tecnologia do DNA recombinante. Aplicações de biotecnologia na produção de alimentos, fármacos e componentes biológicos. Aplicações de tecnologias relacionadas ao DNA a investigações científicas, determinação da paternidade, investigação criminal e identificação de indivíduos. Aspectos éticos relacionados ao desenvolvimento biotecnológico. Biotecnologia e sustentabilidade.', area: 'Ciências da Natureza', discipline: 'Biologia' },
-    { id: 'obj_cn_bio_2', name: 'Hereditariedade e diversidade da vida - Princípios básicos que regem a transmissão de características hereditárias. Concepções pré-mendelianas sobre a hereditariedade. Aspectos genéticos do funcionamento do corpo humano. Antígenos e anticorpos. Grupos sanguíneos, transplantes e doenças auto-imunes. Neoplasias e a influência de fatores ambientais. Mutações gênicas e cromossômicas. Aconselhamento genético. Fundamentos genéticos da evolução. Aspectos genéticos da formação e manutenção da diversidade biológica.', area: 'Ciências da Natureza', discipline: 'Biologia' },
-    { id: 'obj_cn_bio_3', name: 'Identidade dos seres vivos - Níveis de organização dos seres vivos. Vírus, procariontes e eucariontes. Autótrofos e heterótrofos. Seres unicelulares e pluricelulares. Sistemática e as grandes linhas da evolução dos seres vivos. Tipos de ciclo de vida. Evolução e padrões anatômicos e fisiológicos observados nos seres vivos. Funções vitais dos seres vivos e sua relação com a adaptação desses organismos a diferentes ambientes. Embriologia, anatomia e fisiologia humana. Evolução humana. Biotecnologia e sistemática.', area: 'Ciências da Natureza', discipline: 'Biologia' },
-    { id: 'obj_cn_bio_4', name: 'Ecologia e ciências ambientais - Ecossistemas. Fatores bióticos e abióticos. Habitat e nicho ecológico. A comunidade biológica: teia alimentar, sucessão e comunidade clímax. Dinâmica de populações. Interações entre os seres vivos. Ciclos biogeoquímicos. Fluxo de energia no ecossistema. Biogeografia. Biomas brasileiros. Exploração e uso de recursos naturais. Problemas ambientais: mudanças climáticas, efeito estufa; desmatamento; erosão; poluição da água, do solo e do ar. Conservação e recuperação de ecossistemas. Conservação da biodiversidade. Tecnologias ambientais. Noções de saneamento básico. Noções de legislação ambiental: água, florestas, unidades de conservação; biodiversidade.', area: 'Ciências da Natureza', discipline: 'Biologia' },
-    { id: 'obj_cn_bio_5', name: 'Origem e evolução da vida - A biologia como ciência: história, métodos, técnicas e experimentação. Hipóteses sobre a origem do Universo, da Terra e dos seres vivos. Teorias de evolução. Explicações pré-darwinistas para a modificação das espécies. A teoria evolutiva de Charles Darwin. Teoria sintética da evolução. Seleção artificial e seu impacto sobre ambientes naturais e sobre populações humanas.', area: 'Ciências da Natureza', discipline: 'Biologia' },
-    { id: 'obj_cn_bio_6', name: 'Qualidade de vida das populações humanas - Aspectos biológicos da pobreza e do desenvolvimento humano. Indicadores sociais, ambientais e econômicos. Índice de desenvolvimento humano. Principais doenças que afetam a população brasileira: caracterização, prevenção e profilaxia. Noções de primeiros socorros. Doenças sexualmente transmissíveis. Aspectos sociais da biologia: uso indevido de drogas; gravidez na adolescência; obesidade. Violência e segurança pública. Exercícios físicos e vida saudável. Aspectos biológicos do desenvolvimento sustentável. Legislação e cidadania.', area: 'Ciências da Natureza', discipline: 'Biologia' },
-    // CIÊNCIAS HUMANAS - TODOS OS DOMÍNIOS (História, Geografia, Filosofia, Sociologia)
-    // Disciplina: História
-    { id: 'obj_ch_his_1', name: 'Diversidade cultural, conflitos e vida em sociedade - Cultura Material e imaterial; patrimônio e diversidade cultural no Brasil. A Conquista da América... História dos povos indígenas. Movimentos culturais no mundo ocidental.', area: 'Ciências Humanas', discipline: 'História' },
-    { id: 'obj_ch_his_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado - Cidadania e democracia na Antiguidade; Estado e direitos... Vida urbana: redes e hierarquia nas cidades, pobreza e segregação espacial.', area: 'Ciências Humanas', discipline: 'História' },
-    { id: 'obj_ch_his_3', name: 'Características e transformações das estruturas produtivas - Diferentes formas de organização da produção: escravismo antigo, feudalismo, capitalismo... A relação campo-cidade.', area: 'Ciências Humanas', discipline: 'História' },
-    { id: 'obj_ch_his_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente - Relação homem-natureza, a apropriação dos recursos... Os grandes domínios da vegetação no Brasil e no mundo.', area: 'Ciências Humanas', discipline: 'História' },
-    { id: 'obj_ch_his_5', name: 'Representação espacial - Projeções cartográficas; leitura de mapas temáticos, físicos e políticos; tecnologias modernas aplicadas à cartografia.', area: 'Ciências Humanas', discipline: 'História' },
+    // CIÊNCIAS DA NATUREZA - QUÍMICA
+    { id: 'obj_cn_qui_1', name: 'Transformações Químicas', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_2', name: 'Representação das transformações químicas', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_3', name: 'Materiais, suas propriedades e usos', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_4', name: 'Água', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_5', name: 'Transformações Químicas e Energia', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_6', name: 'Dinâmica das Transformações Químicas', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_7', name: 'Transformação Química e Equilíbrio', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_8', name: 'Compostos de Carbono', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_9', name: 'Relações da Química com as Tecnologias, a Sociedade e o Meio Ambiente', area: 'Ciências da Natureza', discipline: 'Química' },
+    { id: 'obj_cn_qui_10', name: 'Energias Químicas no Cotidiano', area: 'Ciências da Natureza', discipline: 'Química' },
 
-    // Disciplina: Geografia
-    { id: 'obj_ch_geo_1', name: 'Diversidade cultural, conflitos e vida em sociedade - Cultura Material e imaterial; patrimônio e diversidade cultural no Brasil. A Conquista da América... História dos povos indígenas. Movimentos culturais no mundo ocidental.', area: 'Ciências Humanas', discipline: 'Geografia' },
-    { id: 'obj_ch_geo_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado - Cidadania e democracia na Antiguidade; Estado e direitos... Vida urbana: redes e hierarquia nas cidades, pobreza e segregação espacial.', area: 'Ciências Humanas', discipline: 'Geografia' },
-    { id: 'obj_ch_geo_3', name: 'Características e transformações das estruturas produtivas - Diferentes formas de organização da produção: escravismo antigo, feudalismo, capitalismo... A relação campo-cidade.', area: 'Ciências Humanas', discipline: 'Geografia' },
-    { id: 'obj_ch_geo_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente - Relação homem-natureza, a apropriação dos recursos... Os grandes domínios da vegetação no Brasil e no mundo.', area: 'Ciências Humanas', discipline: 'Geografia' },
-    { id: 'obj_ch_geo_5', name: 'Representação espacial - Projeções cartográficas; leitura de mapas temáticos, físicos e políticos; tecnologias modernas aplicadas à cartografia.', area: 'Ciências Humanas', discipline: 'Geografia' },
+    // CIÊNCIAS DA NATUREZA - BIOLOGIA
+    { id: 'obj_cn_bio_1', name: 'Moléculas, células e tecidos', area: 'Ciências da Natureza', discipline: 'Biologia' },
+    { id: 'obj_cn_bio_2', name: 'Hereditariedade e diversidade da vida', area: 'Ciências da Natureza', discipline: 'Biologia' },
+    { id: 'obj_cn_bio_3', name: 'Identidade dos seres vivos', area: 'Ciências da Natureza', discipline: 'Biologia' },
+    { id: 'obj_cn_bio_4', name: 'Ecologia e ciências ambientais', area: 'Ciências da Natureza', discipline: 'Biologia' },
+    { id: 'obj_cn_bio_5', name: 'Origem e evolução da vida', area: 'Ciências da Natureza', discipline: 'Biologia' },
+    { id: 'obj_cn_bio_6', name: 'Qualidade de vida das populações humanas', area: 'Ciências da Natureza', discipline: 'Biologia' },
 
-    // Disciplina: Filosofia
-    { id: 'obj_ch_fil_1', name: 'Diversidade cultural, conflitos e vida em sociedade - Cultura Material e imaterial; patrimônio e diversidade cultural no Brasil. A Conquista da América... História dos povos indígenas. Movimentos culturais no mundo ocidental.', area: 'Ciências Humanas', discipline: 'Filosofia' },
-    { id: 'obj_ch_fil_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado - Cidadania e democracia na Antiguidade; Estado e direitos... Vida urbana: redes e hierarquia nas cidades, pobreza e segregação espacial.', area: 'Ciências Humanas', discipline: 'Filosofia' },
-    { id: 'obj_ch_fil_3', name: 'Características e transformações das estruturas produtivas - Diferentes formas de organização da produção: escravismo antigo, feudalismo, capitalismo... A relação campo-cidade.', area: 'Ciências Humanas', discipline: 'Filosofia' },
-    { id: 'obj_ch_fil_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente - Relação homem-natureza, a apropriação dos recursos... Os grandes domínios da vegetação no Brasil e no mundo.', area: 'Ciências Humanas', discipline: 'Filosofia' },
-    { id: 'obj_ch_fil_5', name: 'Representação espacial - Projeções cartográficas; leitura de mapas temáticos, físicos e políticos; tecnologias modernas aplicadas à cartografia.', area: 'Ciências Humanas', discipline: 'Filosofia' },
+    // CIÊNCIAS HUMANAS - História
+    { id: 'obj_ch_his_1', name: 'Diversidade cultural, conflitos e vida em sociedade', area: 'Ciências Humanas', discipline: 'História' },
+    { id: 'obj_ch_his_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado', area: 'Ciências Humanas', discipline: 'História' },
+    { id: 'obj_ch_his_3', name: 'Características e transformações das estruturas produtivas', area: 'Ciências Humanas', discipline: 'História' },
+    { id: 'obj_ch_his_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente', area: 'Ciências Humanas', discipline: 'História' },
+    { id: 'obj_ch_his_5', name: 'Representação espacial', area: 'Ciências Humanas', discipline: 'História' },
 
-    // Disciplina: Sociologia
-    { id: 'obj_ch_soc_1', name: 'Diversidade cultural, conflitos e vida em sociedade - Cultura Material e imaterial; patrimônio e diversidade cultural no Brasil. A Conquista da América... História dos povos indígenas. Movimentos culturais no mundo ocidental.', area: 'Ciências Humanas', discipline: 'Sociologia' },
-    { id: 'obj_ch_soc_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado - Cidadania e democracia na Antiguidade; Estado e direitos... Vida urbana: redes e hierarquia nas cidades, pobreza e segregação espacial.', area: 'Ciências Humanas', discipline: 'Sociologia' },
-    { id: 'obj_ch_soc_3', name: 'Características e transformações das estruturas produtivas - Diferentes formas de organização da produção: escravismo antigo, feudalismo, capitalismo... A relação campo-cidade.', area: 'Ciências Humanas', discipline: 'Sociologia' },
-    { id: 'obj_ch_soc_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente - Relação homem-natureza, a apropriação dos recursos... Os grandes domínios da vegetação no Brasil e no mundo.', area: 'Ciências Humanas', discipline: 'Sociologia' },
-    { id: 'obj_ch_soc_5', name: 'Representação espacial - Projeções cartográficas; leitura de mapas temáticos, físicos e políticos; tecnologias modernas aplicadas à cartografia.', area: 'Ciências Humanas', discipline: 'Sociologia' },
+    // CIÊNCIAS HUMANAS - Geografia
+    { id: 'obj_ch_geo_1', name: 'Diversidade cultural, conflitos e vida em sociedade', area: 'Ciências Humanas', discipline: 'Geografia' },
+    { id: 'obj_ch_geo_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado', area: 'Ciências Humanas', discipline: 'Geografia' },
+    { id: 'obj_ch_geo_3', name: 'Características e transformações das estruturas produtivas', area: 'Ciências Humanas', discipline: 'Geografia' },
+    { id: 'obj_ch_geo_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente', area: 'Ciências Humanas', discipline: 'Geografia' },
+    { id: 'obj_ch_geo_5', name: 'Representação espacial', area: 'Ciências Humanas', discipline: 'Geografia' },
 
-    // LINGUAGENS (Objetos de Conhecimento Oficiais)
+    // CIÊNCIAS HUMANAS - Filosofia
+    { id: 'obj_ch_fil_1', name: 'Diversidade cultural, conflitos e vida em sociedade', area: 'Ciências Humanas', discipline: 'Filosofia' },
+    { id: 'obj_ch_fil_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado', area: 'Ciências Humanas', discipline: 'Filosofia' },
+    { id: 'obj_ch_fil_3', name: 'Características e transformações das estruturas produtivas', area: 'Ciências Humanas', discipline: 'Filosofia' },
+    { id: 'obj_ch_fil_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente', area: 'Ciências Humanas', discipline: 'Filosofia' },
+    { id: 'obj_ch_fil_5', name: 'Representação espacial', area: 'Ciências Humanas', discipline: 'Filosofia' },
+
+    // CIÊNCIAS HUMANAS - Sociologia
+    { id: 'obj_ch_soc_1', name: 'Diversidade cultural, conflitos e vida em sociedade', area: 'Ciências Humanas', discipline: 'Sociologia' },
+    { id: 'obj_ch_soc_2', name: 'Formas de organização social, movimentos sociais, pensamento político e ação do Estado', area: 'Ciências Humanas', discipline: 'Sociologia' },
+    { id: 'obj_ch_soc_3', name: 'Características e transformações das estruturas produtivas', area: 'Ciências Humanas', discipline: 'Sociologia' },
+    { id: 'obj_ch_soc_4', name: 'Os domínios naturais e a relação do ser humano com o ambiente', area: 'Ciências Humanas', discipline: 'Sociologia' },
+    { id: 'obj_ch_soc_5', name: 'Representação espacial', area: 'Ciências Humanas', discipline: 'Sociologia' },
+
+    // LINGUAGENS
     { id: 'obj_ling_1', name: 'Estudo do texto: as sequências discursivas e os gêneros textuais no sistema de comunicação e informação', area: 'Linguagens', discipline: 'Língua Portuguesa' },
     { id: 'obj_ling_2', name: 'Estudo das práticas corporais: a linguagem corporal como integradora social e formadora de identidade', area: 'Linguagens', discipline: 'Educação Física' },
     { id: 'obj_ling_3', name: 'Produção e recepção de textos artísticos: interpretação e representação do mundo para o fortalecimento dos processos de identidade e cidadania', area: 'Linguagens', discipline: 'Artes' },
@@ -221,6 +206,7 @@ const App: React.FC = () => {
   ]);
 
   const MOCK_SKILLS: Skill[] = [
+
     // MATEMÁTICA (Competência 1)
     { id: '33', code: 'H1', description: 'Reconhecer, no contexto social, diferentes significados e representações dos números e operações - naturais, inteiros, racionais ou reais.', area: 'Matemática', competence: 'Competência de área 1 - Construir significados para os números naturais, inteiros, racionais e reais.' },
     { id: '34', code: 'H2', description: 'Identificar padrões numéricos ou princípios de contagem.', area: 'Matemática', competence: 'Competência de área 1 - Construir significados para os números naturais, inteiros, racionais e reais.' },
@@ -672,6 +658,7 @@ const App: React.FC = () => {
     setCurrentUser(null);
     setSelectedStudentCourse(null);
     setViewingEvolution(null);
+    setViewingPlanner(null);
     setLogs([]);
   };
 
@@ -700,6 +687,24 @@ const App: React.FC = () => {
       (currentStudent.cpf && s.cpf === currentStudent.cpf) ||
       (s.code === currentStudent.code)
     );
+
+    if (viewingPlanner) {
+      const plannerSchool = schools.find(s => s.id === viewingPlanner.schoolId);
+      const plannerCls = classes.find(c => c.id === viewingPlanner.classId);
+      if (plannerSchool && plannerCls) {
+        return (
+          <StudyPlannerBoard
+            student={viewingPlanner}
+            school={plannerSchool}
+            cls={plannerCls}
+            exams={exams}
+            submissions={examSubmissions}
+            subjects={subjects}
+            onBack={() => setViewingPlanner(null)}
+          />
+        );
+      }
+    }
 
     if (viewingEvolution) {
       return (
@@ -730,7 +735,7 @@ const App: React.FC = () => {
           subjects={subjects}
           skills={skills}
           onBack={() => setSelectedStudentCourse(null)}
-          onTakeExam={(examId, answers, startedAt, totalTimeSeconds) => {
+          onTakeExam={async (examId, answers, startedAt, totalTimeSeconds) => {
             const newSubmission: ExamSubmission = {
               id: Math.random().toString(36).substr(2, 9),
               examId,
@@ -740,7 +745,11 @@ const App: React.FC = () => {
               startedAt,
               totalTimeSeconds
             };
-            setExamSubmissions([...examSubmissions, newSubmission]);
+            // Optimistic local update
+            const updated = [...examSubmissions, newSubmission];
+            setExamSubmissions(updated);
+            // Persist to Supabase so the professor's device sees it
+            await dbSet('app_submissions', updated);
             // Update exam delivery count
             setExams(exams.map(e => e.id === examId ? { ...e, deliveryCount: (e.deliveryCount || 0) + 1 } : e));
             addLog(`Aluno ${selectedStudentCourse.name} entregou o simulado ${exams.find(e => e.id === examId)?.title}`, 'success');
@@ -760,6 +769,7 @@ const App: React.FC = () => {
         skills={skills}
         onSelectCourse={setSelectedStudentCourse}
         onViewEvolution={setViewingEvolution}
+        onViewPlanner={setViewingPlanner}
         onLogout={handleLogout}
       />
     );

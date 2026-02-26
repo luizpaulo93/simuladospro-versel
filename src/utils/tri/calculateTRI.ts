@@ -4,6 +4,7 @@ export interface TRIQuestionData {
   qNum: number;
   isCorrect: boolean;
   difficultyLabel: 'FÁCIL' | 'MÉDIA' | 'DIFÍCIL';
+  hitRate: number; // 0 to 100 — used for continuous coherence weight
 }
 
 export interface QuestionStatistic {
@@ -294,7 +295,7 @@ export const calculateStudentScoreWithStats = (
   questionStats: Record<number, QuestionStatistic>
 ): StudentResultProcessed => {
 
-  // 1. Montar array de questões com dificuldade baseada na estatística global
+  // 1. Montar array de questões com hitRate real baseado na estatística global
   const triQuestions: TRIQuestionData[] = [];
   let rawScore = 0;
 
@@ -302,18 +303,20 @@ export const calculateStudentScoreWithStats = (
     const isCorrect = exam.answerKey ? studentAnswers[i] === exam.answerKey[i] : false;
     if (isCorrect) rawScore++;
 
-    // Se não tiver estatística (ninguém fez a prova ou erro), assume Média
+    // Se não tiver estatística (ninguém fez a prova ou erro), assume hitRate 50 (neutro)
     const stat = questionStats[i];
     const difficulty = stat ? stat.difficultyLabel : 'MÉDIA';
+    const hitRate = stat ? stat.hitRate : 50;
 
     triQuestions.push({
       qNum: i,
       isCorrect,
-      difficultyLabel: difficulty
+      difficultyLabel: difficulty,
+      hitRate
     });
   }
 
-  // 2. Calcular TRI usando a lógica padrão (Coerência 2.0)
+  // 2. Calcular TRI usando a lógica com pesos contínuos de hitRate
   const { score, coherence } = calculateTRIScore(triQuestions, exam.type);
 
   return {
@@ -360,24 +363,34 @@ export const calculateTRIScore = (questions: TRIQuestionData[], examType: string
 
   if (!ref) return { score: "---", coherence: 0 };
 
-  const totalEasy = questions.filter(q => q.difficultyLabel === 'FÁCIL').length;
-  const totalMedium = questions.filter(q => q.difficultyLabel === 'MÉDIA').length;
-  const totalHard = questions.filter(q => q.difficultyLabel === 'DIFÍCIL').length;
+  // Coerência por peso contínuo: questões fáceis (% acerto alto) têm peso maior.
+  // Lógica TRI/ENEM: acertar as fáceis é o esperado de um aluno competente.
+  // Errar as fáceis e acertar as difíceis = padrão incoerente (chute) = penalização.
+  //
+  // peso(q) = hitRate / 100
+  //   - q com 90% acerto → peso 0.90 (fácil, todos devem acertar)
+  //   - q com 10% acerto → peso 0.10 (difícil, não é esperado acertar)
+  //
+  // Dois alunos com mesmo nº de acertos mas questões diferentes terão
+  // somatórios de pesos distintos → notas TRI sempre diferentes.
+  const totalPossibleWeight = questions.reduce((sum, q) => {
+    const w = (q.hitRate ?? 50) / 100;
+    return sum + w;
+  }, 0);
 
-  const hitEasy = questions.filter(q => q.difficultyLabel === 'FÁCIL' && q.isCorrect).length;
-  const hitMedium = questions.filter(q => q.difficultyLabel === 'MÉDIA' && q.isCorrect).length;
-  const hitHard = questions.filter(q => q.difficultyLabel === 'DIFÍCIL' && q.isCorrect).length;
-
-  // Lógica de Coerência Pedagógica (Pesos: Fácil 0.6, Média 0.3, Difícil 0.1)
-  const maxPossibleScore = (totalEasy * 0.6) + (totalMedium * 0.3) + (totalHard * 0.1);
-  const userScore = (hitEasy * 0.6) + (hitMedium * 0.3) + (hitHard * 0.1);
+  const studentWeightedScore = questions
+    .filter(q => q.isCorrect)
+    .reduce((sum, q) => {
+      const w = (q.hitRate ?? 50) / 100;
+      return sum + w;
+    }, 0);
 
   let C = 1.0; // Coerência (C)
-  if (maxPossibleScore > 0) {
-    C = userScore / maxPossibleScore;
+  if (totalPossibleWeight > 0) {
+    C = studentWeightedScore / totalPossibleWeight;
   }
 
-  // Mapeamento normalizado no intervalo usando a fórmula: Nota = Min + (Max - Min) * ((C - 0.05) / 0.95)
+  // Mapeamento no intervalo [min, max] da tabela TRI
   let coherenceFactor = (C - 0.05) / 0.95;
   if (coherenceFactor < 0) coherenceFactor = 0;
   if (coherenceFactor > 1) coherenceFactor = 1;
@@ -398,12 +411,10 @@ export const calculateClassTRIAverage = (numberOfStudents: number, questionCount
     const mockQuestions: TRIQuestionData[] = Array.from({ length: questionCount }, (_, idx) => {
       const hitRate = Math.floor(Math.random() * 100);
       const difficulty = getDifficultyFromHitRate(hitRate);
-      let chance = 0.5;
-      if (difficulty === 'FÁCIL') chance = 0.8;
-      if (difficulty === 'MÉDIA') chance = 0.5;
-      if (difficulty === 'DIFÍCIL') chance = 0.2;
+      // Chance de acerto proporcional ao hitRate (questões fáceis são mais acertadas)
+      const chance = hitRate / 100;
       const isCorrect = Math.random() < chance;
-      return { qNum: idx + 1, difficultyLabel: difficulty, isCorrect };
+      return { qNum: idx + 1, difficultyLabel: difficulty, hitRate, isCorrect };
     });
     totalScore += parseFloat(calculateTRIScore(mockQuestions, examType).score);
   }

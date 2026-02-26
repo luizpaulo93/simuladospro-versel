@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Student, School, Class, Exam, ExamSubmission } from '../../types';
-import { School as SchoolIcon, GraduationCap, ArrowRight, LogOut, Trophy, TrendingUp, X, Medal } from 'lucide-react';
+import { School as SchoolIcon, GraduationCap, ArrowRight, LogOut, Trophy, TrendingUp, X, Medal, BookOpen } from 'lucide-react';
 import { recalculateAllScores } from '../../utils/tri/calculateTRI';
 
 interface StudentDashboardProps {
@@ -14,9 +14,10 @@ interface StudentDashboardProps {
   onSelectCourse: (student: Student) => void;
   onLogout: () => void;
   onViewEvolution?: (student: Student) => void;
+  onViewPlanner?: (student: Student) => void;
 }
 
-const StudentDashboard: React.FC<StudentDashboardProps> = ({ students, schools, classes, exams, submissions, subjects, skills, onSelectCourse, onLogout, onViewEvolution }) => {
+const StudentDashboard: React.FC<StudentDashboardProps> = ({ students, schools, classes, exams, submissions, subjects, skills, onSelectCourse, onLogout, onViewEvolution, onViewPlanner }) => {
   const [showRankingModal, setShowRankingModal] = useState(false);
 
   const getCourseInfo = (student: Student) => {
@@ -227,6 +228,16 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ students, schools, 
                   </div>
 
                   <div className="mt-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (onViewPlanner) onViewPlanner(student);
+                      }}
+                      className="flex-1 flex items-center justify-center gap-2 bg-orange-50 text-orange-700 hover:bg-orange-600 hover:text-white font-bold py-2.5 rounded-xl transition-colors border border-orange-100 hover:border-orange-600"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      Planner de Estudos
+                    </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
