@@ -210,8 +210,12 @@ const StudentDashboard: React.FC<StudentDashboardProps> = ({ students, schools, 
 
                 <div className="relative z-10 flex flex-col h-full">
                   <div className="flex items-start gap-4 mb-6">
-                    <div className="w-14 h-14 bg-primary/10 rounded-xl flex items-center justify-center text-primary shrink-0 group-hover:bg-primary group-hover:text-white transition-colors">
-                      <SchoolIcon className="w-7 h-7" />
+                    <div className="w-14 h-14 bg-white rounded-xl flex items-center justify-center text-primary shrink-0 group-hover:bg-primary group-hover:text-white transition-all shadow-sm border border-gray-100 group-hover:border-primary overflow-hidden">
+                      {school.logo ? (
+                        <img src={school.logo} alt={school.name} className="w-full h-full object-contain p-1 group-hover:brightness-0 group-hover:invert transition-all" />
+                      ) : (
+                        <SchoolIcon className="w-7 h-7" />
+                      )}
                     </div>
                     <div className="flex-1">
                       <h3 className="text-xl font-bold text-gray-900 group-hover:text-primary transition-colors">

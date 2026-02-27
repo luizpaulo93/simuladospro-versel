@@ -443,21 +443,28 @@ const App: React.FC = () => {
         const expirationDate = new Date();
         expirationDate.setDate(expirationDate.getDate() + newDaysRemaining);
 
-        const newMaxStudents = userRole === 'admin' ? data.maxStudents : s.maxStudents;
+        const newMaxStudents = userRole === 'admin' ? (data.maxStudents || s.maxStudents) : s.maxStudents;
 
-        return {
+        const updated = {
           ...s,
-          name: data.name,
-          login: data.login,
+          name: data.name || s.name,
+          login: data.login || s.login,
           password: data.password || s.password,
+          logo: data.logo !== undefined ? data.logo : s.logo,
           maxStudents: newMaxStudents,
           daysRemaining: newDaysRemaining,
           expirationDate: expirationDate.toISOString()
         };
+
+        if (currentUser && currentUser.id === id && userRole === 'school') {
+          setCurrentUser(updated);
+        }
+
+        return updated;
       }
       return s;
     }));
-    addLog(`Escola editada: ${data.name}`, 'info');
+    addLog(`Escola editada: ${data.name || 'Perfil'}`, 'info');
   };
 
   const handleDeleteSchool = (id: string) => {
@@ -700,6 +707,7 @@ const App: React.FC = () => {
             exams={exams}
             submissions={examSubmissions}
             subjects={subjects}
+            skills={skills}
             onBack={() => setViewingPlanner(null)}
           />
         );
@@ -799,6 +807,7 @@ const App: React.FC = () => {
         onAddExam={handleAddExam}
         onEditExam={handleEditExam}
         onDeleteExam={handleDeleteExam}
+        onEditSchool={handleEditSchool}
       />
     )
   }

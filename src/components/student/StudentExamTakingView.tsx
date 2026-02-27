@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Exam, Student } from '../../types';
-import { ArrowLeft, CheckCircle, AlertTriangle, Lock, ClipboardList, Timer, Play } from 'lucide-react';
+import { ArrowLeft, CheckCircle, AlertTriangle, Lock, ClipboardList, Timer, Play, Eye, X } from 'lucide-react';
 
 interface StudentExamTakingViewProps {
     exam: Exam;
@@ -23,6 +23,7 @@ const StudentExamTakingView: React.FC<StudentExamTakingViewProps> = ({ exam, stu
     const [answers, setAnswers] = useState<Record<number, string[]>>({});
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);
+    const [viewingImages, setViewingImages] = useState<string[] | null>(null);
 
     const [examStartTime, setExamStartTime] = useState<Date | null>(() => {
         const saved = localStorage.getItem(TIMER_KEY(exam.id, student.id));
@@ -244,13 +245,22 @@ const StudentExamTakingView: React.FC<StudentExamTakingViewProps> = ({ exam, stu
                                 <div
                                     key={qNum}
                                     className={`grid px-5 py-2.5 transition-colors ${answered ? 'bg-primary/[0.025]' : 'hover:bg-gray-50/60'}`}
-                                    style={{ gridTemplateColumns: '3rem 1fr' }}
+                                    style={{ gridTemplateColumns: '4.5rem 1fr' }}
                                 >
-                                    {/* Question number */}
-                                    <div className="flex items-center">
+                                    {/* Question number and Image Icon */}
+                                    <div className="flex items-center gap-2">
                                         <span className={`text-xs font-bold tabular-nums ${answered ? 'text-primary' : 'text-gray-400'}`}>
                                             {qNum}
                                         </span>
+                                        {exam.questionTopics?.[qNum]?.imageUrls && exam.questionTopics[qNum].imageUrls!.length > 0 && (
+                                            <button
+                                                onClick={() => setViewingImages(exam.questionTopics![qNum].imageUrls!)}
+                                                className="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
+                                                title="Ver imagens da questão"
+                                            >
+                                                <Eye className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
                                     </div>
 
                                     {/* Bubbles */}
@@ -355,6 +365,40 @@ const StudentExamTakingView: React.FC<StudentExamTakingViewProps> = ({ exam, stu
                                 {isSubmitting ? 'Enviando...' : 'Entregar Prova'}
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Image Viewer Modal ── */}
+            {viewingImages && (
+                <div className="fixed inset-0 z-[60] flex flex-col bg-black/95 backdrop-blur-md animate-in fade-in duration-200">
+                    {/* Header */}
+                    <div className="flex items-center justify-between p-4 bg-black/20 text-white">
+                        <h3 className="text-lg font-bold">Imagens da Questão</h3>
+                        <button
+                            onClick={() => setViewingImages(null)}
+                            className="w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+                        >
+                            <X className="w-6 h-6" />
+                        </button>
+                    </div>
+
+                    {/* Content - Scrollable Stack of Images */}
+                    <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center gap-4 custom-scrollbar">
+                        {viewingImages.map((url, idx) => (
+                            <img
+                                key={idx}
+                                src={url}
+                                alt={`Imagem ${idx + 1}`}
+                                className="max-w-full rounded-lg shadow-2xl"
+                                style={{ display: 'block' }}
+                            />
+                        ))}
+                    </div>
+
+                    {/* Footer / Hint */}
+                    <div className="p-4 text-center text-white/50 text-sm bg-black/20">
+                        {viewingImages.length} {viewingImages.length === 1 ? 'imagem' : 'imagens'} registradas
                     </div>
                 </div>
             )}

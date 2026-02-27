@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { Student, School, Class, Exam, ExamSubmission, Subject } from '../../types';
-import { ArrowLeft, BookOpen, CheckCircle2, Trophy, ChevronRight, Flame, Zap, Leaf, GripVertical, RotateCcw } from 'lucide-react';
+import { Student, School, Class, Exam, ExamSubmission, Subject, Skill } from '../../types';
+import { ArrowLeft, BookOpen, CheckCircle2, Trophy, ChevronRight, Flame, Zap, Leaf, RotateCcw, Search, X, Filter, Tag, Layers, Brain, GraduationCap, FlaskConical } from 'lucide-react';
 import { calculateExamStatistics } from '../../utils/tri/calculateTRI';
 
 interface StudyPlannerBoardProps {
@@ -10,6 +10,7 @@ interface StudyPlannerBoardProps {
     exams: Exam[];
     submissions: ExamSubmission[];
     subjects: Subject[];
+    skills: Skill[];
     onBack: () => void;
 }
 
@@ -24,6 +25,9 @@ interface StudyCard {
     questionNumber: number;
     subjectLabel: string;
     discipline: string;
+    area: string;
+    skillCode?: string;
+    skillName?: string;
     hitRate: number;
     priority: 'high' | 'medium' | 'low';
     status: CardStatus;
@@ -40,8 +44,12 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
     exams,
     submissions,
     subjects,
+    skills,
     onBack
 }) => {
+    const [searchTerm, setSearchTerm] = useState('');
+    const [filterField, setFilterField] = useState<'all' | 'subject' | 'discipline' | 'area' | 'skill' | 'object'>('all');
+
     // Load saved card statuses from localStorage
     const loadSavedStatuses = useCallback((): Record<string, CardStatus> => {
         try {
@@ -105,6 +113,7 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
                 else priority = 'low';
 
                 const cardId = `${exam.id}_q${qNum}`;
+                const skill = topic.skillId ? skills.find(s => s.id === topic.skillId) : undefined;
 
                 cards.push({
                     id: cardId,
@@ -115,6 +124,9 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
                     questionNumber: qNum,
                     subjectLabel,
                     discipline: topic.disciplines?.[0] || '',
+                    area: topic.area || '',
+                    skillCode: skill?.code,
+                    skillName: skill?.description,
                     hitRate,
                     priority,
                     status: cardStatuses[cardId] || 'study'
@@ -127,12 +139,46 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
         cards.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
 
         return cards;
-    }, [exams, submissions, student.id, cls.id, subjects, school.name, cardStatuses]);
+    }, [exams, submissions, student.id, cls.id, subjects, skills, school.name, cardStatuses]);
+
+    // Filter cards based on search term and field
+    const filteredCards = useMemo(() => {
+        if (!searchTerm.trim()) return allCards;
+
+        const lowSearch = searchTerm.toLowerCase();
+        return allCards.filter(card => {
+            switch (filterField) {
+                case 'subject':
+                    return card.subjectLabel.toLowerCase().includes(lowSearch);
+                case 'object':
+                    // objeto do conhecimento maps to subjectLabel (it's the topic/subject)
+                    return card.subjectLabel.toLowerCase().includes(lowSearch);
+                case 'discipline':
+                    return card.discipline.toLowerCase().includes(lowSearch);
+                case 'area':
+                    return card.area.toLowerCase().includes(lowSearch);
+                case 'skill':
+                    return (
+                        (card.skillCode?.toLowerCase().includes(lowSearch) ?? false) ||
+                        (card.skillName?.toLowerCase().includes(lowSearch) ?? false)
+                    );
+                default:
+                    return (
+                        card.subjectLabel.toLowerCase().includes(lowSearch) ||
+                        card.discipline.toLowerCase().includes(lowSearch) ||
+                        card.area.toLowerCase().includes(lowSearch) ||
+                        (card.skillCode?.toLowerCase().includes(lowSearch) ?? false) ||
+                        (card.skillName?.toLowerCase().includes(lowSearch) ?? false) ||
+                        card.examTitle.toLowerCase().includes(lowSearch)
+                    );
+            }
+        });
+    }, [allCards, searchTerm, filterField]);
 
     // Split cards by column
-    const studyCards = allCards.filter(c => c.status === 'study');
-    const reviewCards = allCards.filter(c => c.status === 'review');
-    const doneCards = allCards.filter(c => c.status === 'done');
+    const studyCards = filteredCards.filter(c => c.status === 'study');
+    const reviewCards = filteredCards.filter(c => c.status === 'review');
+    const doneCards = filteredCards.filter(c => c.status === 'done');
 
     // Progress
     const totalCards = allCards.length;
@@ -220,7 +266,20 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
                     )}
 
                     <div className="flex flex-col gap-1 text-[11px] text-gray-500">
-                        <div className="flex items-center gap-1.5">
+                        {card.area && (
+                            <div className="flex items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded text-[9px] font-bold uppercase tracking-wider">
+                                    {card.area}
+                                </span>
+                            </div>
+                        )}
+                        {card.skillCode && (
+                            <div className="flex items-start gap-1">
+                                <span className="font-bold text-blue-600 shrink-0">{card.skillCode}:</span>
+                                <span className="text-gray-400 italic line-clamp-1">{card.skillName}</span>
+                            </div>
+                        )}
+                        <div className="flex items-center gap-1.5 mt-1">
                             <span className="font-semibold text-gray-600">{card.schoolName}</span>
                         </div>
                         <div className="flex items-center justify-between">
@@ -299,6 +358,20 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
         }
     ];
 
+    // Filter chip definitions
+    type FilterChip = { key: typeof filterField; label: string; icon: React.ReactNode; placeholder: string; color: string; activeColor: string };
+    const filterChips: FilterChip[] = [
+        { key: 'all', label: 'Geral', icon: <Search className="w-3.5 h-3.5" />, placeholder: 'Buscar em tudo...', color: 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200', activeColor: 'bg-gray-800 text-white border-gray-800' },
+        { key: 'subject', label: 'Assunto', icon: <Tag className="w-3.5 h-3.5" />, placeholder: 'Ex: Funções do 2º grau...', color: 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100', activeColor: 'bg-blue-600 text-white border-blue-600' },
+        { key: 'object', label: 'Obj. Conhecimento', icon: <Layers className="w-3.5 h-3.5" />, placeholder: 'Ex: Geometria plana...', color: 'bg-indigo-50 text-indigo-600 border-indigo-200 hover:bg-indigo-100', activeColor: 'bg-indigo-600 text-white border-indigo-600' },
+        { key: 'skill', label: 'Habilidade', icon: <Brain className="w-3.5 h-3.5" />, placeholder: 'Ex: EF09MA13 ou descrição...', color: 'bg-violet-50 text-violet-600 border-violet-200 hover:bg-violet-100', activeColor: 'bg-violet-600 text-white border-violet-600' },
+        { key: 'discipline', label: 'Disciplina', icon: <GraduationCap className="w-3.5 h-3.5" />, placeholder: 'Ex: Matemática...', color: 'bg-amber-50 text-amber-600 border-amber-200 hover:bg-amber-100', activeColor: 'bg-amber-500 text-white border-amber-500' },
+        { key: 'area', label: 'Área do Conhecimento', icon: <FlaskConical className="w-3.5 h-3.5" />, placeholder: 'Ex: Ciências da Natureza...', color: 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100', activeColor: 'bg-emerald-600 text-white border-emerald-600' },
+    ];
+
+    const activeChip = filterChips.find(c => c.key === filterField) ?? filterChips[0];
+    const hasActiveFilter = searchTerm.trim().length > 0;
+
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col">
             {/* Header */}
@@ -320,24 +393,79 @@ const StudyPlannerBoard: React.FC<StudyPlannerBoardProps> = ({
                         </div>
                     </div>
 
-                    {/* Progress */}
-                    {totalCards > 0 && (
-                        <div className="hidden sm:flex items-center gap-3">
-                            <div className="text-right">
-                                <span className="text-xs font-bold text-gray-500">Progresso</span>
-                                <div className="flex items-baseline gap-1">
-                                    <span className="text-lg font-bold text-green-600">{progressPercent}%</span>
-                                    <span className="text-[10px] text-gray-400">{doneCount}/{totalCards}</span>
+                    <div className="flex items-center gap-2 sm:gap-4">
+                        {/* Progress */}
+                        {totalCards > 0 && (
+                            <div className="hidden sm:flex items-center gap-3">
+                                <div className="text-right">
+                                    <span className="text-xs font-bold text-gray-500">Progresso</span>
+                                    <div className="flex items-baseline gap-1">
+                                        <span className="text-lg font-bold text-green-600">{progressPercent}%</span>
+                                        <span className="text-[10px] text-gray-400">{doneCount}/{totalCards}</span>
+                                    </div>
+                                </div>
+                                <div className="w-24 h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                                    <div
+                                        className="h-full bg-gradient-to-r from-green-400 to-emerald-500 rounded-full transition-all duration-500"
+                                        style={{ width: `${progressPercent}%` }}
+                                    />
                                 </div>
                             </div>
-                            <div className="w-24 h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                                <div
-                                    className="h-full bg-gradient-to-r from-green-400 to-emerald-500 rounded-full transition-all duration-500"
-                                    style={{ width: `${progressPercent}%` }}
-                                />
-                            </div>
-                        </div>
-                    )}
+                        )}
+                    </div>
+                </div>
+
+                {/* Search & Filter Bar */}
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-3 pt-1 space-y-2">
+                    {/* Search input */}
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <input
+                            type="text"
+                            placeholder={activeChip.placeholder}
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full h-10 pl-9 pr-10 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
+                        />
+                        {hasActiveFilter && (
+                            <button
+                                onClick={() => setSearchTerm('')}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 hover:bg-gray-200 rounded-full text-gray-400 transition-colors"
+                                title="Limpar busca"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Filter chips */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1 shrink-0">
+                            <Filter className="w-3 h-3" />
+                            Filtrar por:
+                        </span>
+                        {filterChips.map(chip => (
+                            <button
+                                key={chip.key}
+                                onClick={() => {
+                                    setFilterField(chip.key);
+                                    setSearchTerm('');
+                                }}
+                                className={`
+                                    inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-all duration-150
+                                    ${filterField === chip.key ? chip.activeColor : chip.color}
+                                `}
+                            >
+                                {chip.icon}
+                                {chip.label}
+                            </button>
+                        ))}
+                        {hasActiveFilter && (
+                            <span className="ml-auto text-[10px] font-bold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                                {filteredCards.length} resultado{filteredCards.length !== 1 ? 's' : ''}
+                            </span>
+                        )}
+                    </div>
                 </div>
 
                 {/* Mobile progress bar */}

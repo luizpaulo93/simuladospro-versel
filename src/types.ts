@@ -20,6 +20,7 @@ export interface School {
   status: 'active' | 'blocked';
   createdAt: string;
   collaboratorId?: string; // Link to collaborator
+  logo?: string;
 }
 
 export interface Class {
@@ -59,6 +60,7 @@ export interface Exam {
     subjectId: string;
     customSubject?: string;
     skillId?: string;
+    imageUrls?: string[];
   }>;
 }
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Exam, Class, Subject, Skill } from '../../../types';
-import { Plus, BarChart2, Trash2, ArrowLeft, Calendar, Users, FileText, ChevronDown, CheckCircle, ChevronRight, ChevronLeft, Edit2 } from 'lucide-react';
+import { Plus, BarChart2, Trash2, ArrowLeft, Calendar, Users, FileText, ChevronDown, CheckCircle, ChevronRight, ChevronLeft, Edit2, Image, Upload, X, Eye } from 'lucide-react';
 import { Modal } from '../../ui/Modal';
 import { SelectionCard } from '../../ui/SelectionCard';
 import { Input } from '../../ui/Input';
@@ -22,6 +22,17 @@ interface SchoolExamsViewProps {
   onClearEditingExamId?: () => void;
   onEditComplete?: () => void;
 }
+
+const handleSaveCurrentTopicGlobal = (
+  isEditing: boolean,
+  editingId: string | null,
+  formData: Partial<Exam>,
+  onEdit: (id: string, data: Partial<Exam>) => void
+) => {
+  if (isEditing && editingId) {
+    onEdit(editingId, { questionTopics: formData.questionTopics });
+  }
+};
 
 const EXAM_TYPES = [
   { id: 'CN', label: 'Ciências da Natureza', badge: 'CN', color: 'bg-green-100 text-green-700' },
@@ -555,9 +566,9 @@ const SchoolExamsView: React.FC<SchoolExamsViewProps> = ({ exams, classes, schoo
                       setStep(3);
                       setCurrentTopicQuestion(1);
                     }}
-                    className="bg-primary text-white px-6 py-2.5 rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-lg shadow-primary/20"
+                    className="bg-primary text-white px-6 py-2.5 rounded-xl font-medium hover:bg-indigo-700 transition-colors shadow-lg shadow-primary/20 flex items-center gap-2"
                   >
-                    Colocar Assuntos
+                    <Image className="w-4 h-4" /> Assuntos e Imagens
                   </button>
                 </div>
               </div>
@@ -571,12 +582,94 @@ const SchoolExamsView: React.FC<SchoolExamsViewProps> = ({ exams, classes, schoo
                   <p className="font-bold">Questão {currentTopicQuestion} de {formData.questionCount}</p>
                   <p className="text-primary/80">Defina os assuntos e habilidades desta questão.</p>
                 </div>
-                <div className="bg-white rounded-lg px-3 py-1 font-bold text-primary shadow-sm border border-gray-100 text-lg">
-                  Q{currentTopicQuestion}
+                <div className="flex items-center gap-2">
+                  <div className="bg-white rounded-lg px-3 py-1 font-bold text-primary shadow-sm border border-gray-100 text-lg flex items-center justify-center min-w-[3rem]">
+                    Q{currentTopicQuestion}
+                  </div>
+                  {(currentTopic.imageUrls?.length ?? 0) > 0 && (
+                    <div className="bg-blue-50 text-blue-600 rounded-lg p-2 shadow-sm border border-blue-100 flex items-center justify-center cursor-help" title="Questão com imagens">
+                      <Eye className="w-5 h-5" />
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="space-y-5">
+                {/* Image Upload — múltiplas imagens */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2 flex items-center gap-1.5">
+                    <Image className="w-4 h-4 text-primary" /> Imagens da Questão
+                    {(currentTopic.imageUrls?.length ?? 0) > 0 && (
+                      <span className="ml-1 text-xs font-bold bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                        {currentTopic.imageUrls!.length} imagem{currentTopic.imageUrls!.length > 1 ? 'ns' : ''}
+                      </span>
+                    )}
+                  </label>
+
+                  {/* Grid de thumbnails existentes */}
+                  {(currentTopic.imageUrls?.length ?? 0) > 0 && (
+                    <div className="grid grid-cols-2 gap-2 mb-2">
+                      {currentTopic.imageUrls!.map((url, idx) => (
+                        <div key={idx} className="relative group rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+                          <img
+                            src={url}
+                            alt={`Questão ${currentTopicQuestion} - Imagem ${idx + 1}`}
+                            className="w-full h-32 object-contain"
+                          />
+                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors rounded-xl" />
+                          <button
+                            onClick={() => {
+                              const updated = currentTopic.imageUrls!.filter((_, i) => i !== idx);
+                              handleTopicChange('imageUrls', updated);
+                            }}
+                            className="absolute top-1.5 right-1.5 bg-red-500 hover:bg-red-600 text-white rounded-full p-1 shadow-md transition-all opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100"
+                            title="Remover imagem"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                          <span className="absolute bottom-1 left-1.5 text-[10px] font-bold text-white bg-black/40 rounded px-1">
+                            {idx + 1}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Botão de adicionar imagens */}
+                  <label className="flex flex-col items-center justify-center gap-2 w-full border-2 border-dashed border-gray-300 rounded-xl p-4 cursor-pointer hover:border-primary hover:bg-primary/5 transition-all group">
+                    <Upload className="w-5 h-5 text-gray-400 group-hover:text-primary transition-colors" />
+                    <span className="text-sm text-gray-500 group-hover:text-primary font-medium transition-colors">
+                      {(currentTopic.imageUrls?.length ?? 0) > 0 ? 'Adicionar mais imagens' : 'Selecionar imagens da questão'}
+                    </span>
+                    <span className="text-xs text-gray-400">JPG, PNG, WEBP — pode selecionar várias de uma vez</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files || []) as File[];
+                        if (!files.length) return;
+                        const current = currentTopic.imageUrls || [];
+                        let loaded = 0;
+                        const newUrls: string[] = [...current];
+                        files.forEach((file: File) => {
+                          const reader = new FileReader();
+                          reader.onload = (ev) => {
+                            newUrls.push(ev.target?.result as string);
+                            loaded++;
+                            if (loaded === files.length) {
+                              handleTopicChange('imageUrls', newUrls);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        });
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+
                 {/* Area selector — only for non-LIVRE, non-CESUPA exams */}
 
                 {/* If not livre/cesupa, show locked Area */}
@@ -681,7 +774,10 @@ const SchoolExamsView: React.FC<SchoolExamsViewProps> = ({ exams, classes, schoo
 
               <div className="pt-6 mt-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <button
-                  onClick={() => currentTopicQuestion > 1 ? setCurrentTopicQuestion(prev => prev - 1) : setStep(2)}
+                  onClick={() => {
+                    handleSaveCurrentTopicGlobal(isEditing, editingId, formData, onEdit);
+                    currentTopicQuestion > 1 ? setCurrentTopicQuestion(prev => prev - 1) : setStep(2);
+                  }}
                   className="flex items-center gap-2 text-gray-500 hover:bg-gray-100 px-4 py-2.5 rounded-lg font-medium transition-colors w-full sm:w-auto justify-center"
                 >
                   <ChevronLeft className="w-4 h-4" /> {currentTopicQuestion > 1 ? 'Anterior' : 'Voltar ao Gabarito'}
@@ -689,14 +785,20 @@ const SchoolExamsView: React.FC<SchoolExamsViewProps> = ({ exams, classes, schoo
 
                 {currentTopicQuestion < (formData.questionCount || 45) ? (
                   <button
-                    onClick={() => setCurrentTopicQuestion(prev => prev + 1)}
+                    onClick={() => {
+                      handleSaveCurrentTopicGlobal(isEditing, editingId, formData, onEdit);
+                      setCurrentTopicQuestion(prev => prev + 1);
+                    }}
                     className="bg-primary/10 text-primary border border-primary/20 px-6 py-2.5 rounded-xl font-bold hover:bg-primary hover:text-white transition-colors flex items-center justify-center gap-2 w-full sm:w-auto"
                   >
                     Próxima Questão <ChevronRight className="w-4 h-4" />
                   </button>
                 ) : (
                   <button
-                    onClick={handleSubmit}
+                    onClick={() => {
+                      handleSaveCurrentTopicGlobal(isEditing, editingId, formData, onEdit);
+                      handleSubmit();
+                    }}
                     className="bg-green-600 text-white px-6 py-2.5 rounded-xl font-bold hover:bg-green-700 transition-colors shadow-lg shadow-green-600/20 flex items-center justify-center gap-2 w-full sm:w-auto"
                   >
                     <CheckCircle className="w-4 h-4" /> Finalizar e Salvar

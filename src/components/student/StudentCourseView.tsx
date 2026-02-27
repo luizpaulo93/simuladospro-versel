@@ -146,17 +146,26 @@ const StudentCourseView: React.FC<StudentCourseViewProps> = ({ student, school, 
         <div className="min-h-screen bg-gray-50 flex flex-col">
             {/* Header */}
             <header className="bg-white border-b border-gray-100 sticky top-0 z-10">
-                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center">
+                <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
                     <div className="flex items-center gap-4">
                         <button
                             onClick={onBack}
-                            className="text-gray-400 hover:text-gray-600 transition-colors"
+                            className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"
                         >
                             <ArrowLeft className="w-5 h-5" />
                         </button>
-                        <div>
-                            <h1 className="text-lg font-bold text-gray-900 leading-tight">{school.name}</h1>
-                            <p className="text-xs text-gray-400">{cls.name} • {student.name}</p>
+                        <div className="flex items-center gap-3 overflow-hidden">
+                            <div className="w-10 h-10 bg-white rounded-lg border border-gray-100 flex items-center justify-center shrink-0 overflow-hidden">
+                                {school.logo ? (
+                                    <img src={school.logo} alt={school.name} className="w-full h-full object-contain p-0.5" />
+                                ) : (
+                                    <FileText className="w-5 h-5 text-primary" />
+                                )}
+                            </div>
+                            <div className="truncate">
+                                <h1 className="text-lg font-bold text-gray-900 leading-tight truncate">{school.name}</h1>
+                                <p className="text-xs text-gray-500 font-medium">{cls.name} • {student.name}</p>
+                            </div>
                         </div>
                     </div>
                 </div>

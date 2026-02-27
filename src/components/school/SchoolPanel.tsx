@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { School, Class, Student, Exam, ExamSubmission, Subject, Skill } from '../../types';
-import { LayoutDashboard, Users, FileText, GraduationCap, LogOut, Menu, X, Upload } from 'lucide-react';
+import { LayoutDashboard, Users, FileText, GraduationCap, LogOut, Menu, X, Upload, Settings, User, Key, Globe, Image as ImageIcon } from 'lucide-react';
 import SchoolDashboard from './views/SchoolDashboard';
 import SchoolExamsView from './views/SchoolExamsView';
 import SchoolClassesView from './views/SchoolClassesView';
@@ -27,6 +27,7 @@ interface SchoolPanelProps {
   onAddExam: (data: Omit<Exam, 'id'>) => void;
   onEditExam: (id: string, data: Partial<Exam>) => void;
   onDeleteExam: (id: string) => void;
+  onEditSchool: (id: string, data: any) => void;
 }
 
 const SchoolPanel: React.FC<SchoolPanelProps> = ({
@@ -46,7 +47,8 @@ const SchoolPanel: React.FC<SchoolPanelProps> = ({
   onDeleteStudent,
   onAddExam,
   onEditExam,
-  onDeleteExam
+  onDeleteExam,
+  onEditSchool
 }) => {
   const [activeTab, setActiveTab] = useState<'dashboard' | 'exams' | 'classes' | 'students' | 'exam_details' | 'mass_registration'>('dashboard');
   const [previousTab, setPreviousTab] = useState<'dashboard' | 'exams' | 'classes' | 'students'>('dashboard');
@@ -59,6 +61,21 @@ const SchoolPanel: React.FC<SchoolPanelProps> = ({
   const [returnToExamId, setReturnToExamId] = useState<string | null>(null);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+
+  // Profile Form State
+  const [profileForm, setProfileForm] = useState({
+    name: school.name,
+    login: school.login,
+    password: school.password || '',
+    logo: school.logo || ''
+  });
+
+  const handleProfileSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onEditSchool(school.id, profileForm);
+    setShowProfileModal(false);
+  };
 
   const menuItems = [
     { id: 'dashboard', label: 'Visão Geral', icon: <LayoutDashboard className="w-5 h-5" /> },
@@ -127,10 +144,21 @@ const SchoolPanel: React.FC<SchoolPanelProps> = ({
       {/* Mobile Header */}
       <div className="md:hidden bg-white border-b border-gray-200 px-4 h-14 sticky top-0 z-30 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <GraduationCap className="w-6 h-6 text-primary" />
-          <span className="font-bold text-lg text-gray-800 tracking-wide">SimuladosPro</span>
+          {school.logo ? (
+            <img src={school.logo} alt={school.name} className="w-8 h-8 rounded-lg object-contain" />
+          ) : (
+            <GraduationCap className="w-6 h-6 text-primary" />
+          )}
+          <span className="font-bold text-lg text-gray-800 tracking-wide truncate max-w-[150px]">{school.name}</span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowProfileModal(true)}
+            className="p-2 text-gray-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
+            title="Editar Perfil"
+          >
+            <Settings className="w-5 h-5" />
+          </button>
           <button onClick={onLogout} className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
             <LogOut className="w-5 h-5" />
           </button>
@@ -155,11 +183,22 @@ const SchoolPanel: React.FC<SchoolPanelProps> = ({
         md:translate-x-0
       `}>
         <div className="p-4 flex items-center justify-between border-b border-gray-100">
-          <div className="flex items-center gap-2">
-            <GraduationCap className="w-6 h-6 text-primary" />
-            <span className="font-bold text-lg text-gray-800 tracking-wide">SimuladosPro</span>
+          <div className="flex items-center gap-2 overflow-hidden">
+            {school.logo ? (
+              <img src={school.logo} alt={school.name} className="w-8 h-8 rounded-lg object-contain shrink-0" />
+            ) : (
+              <GraduationCap className="w-6 h-6 text-primary shrink-0" />
+            )}
+            <span className="font-bold text-lg text-gray-800 tracking-wide truncate">{school.name}</span>
           </div>
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => setShowProfileModal(true)}
+              title="Configurações de Perfil"
+              className="p-2 text-gray-400 hover:text-primary hover:bg-primary/5 rounded-lg transition-colors"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
             <button
               onClick={onLogout}
               title="Sair"
@@ -356,6 +395,131 @@ const SchoolPanel: React.FC<SchoolPanelProps> = ({
           )}
         </div>
       </main>
+      {/* Profile Modal */}
+      {showProfileModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+            <div className="bg-primary p-6 text-white relative">
+              <button
+                onClick={() => setShowProfileModal(false)}
+                className="absolute top-4 right-4 p-2 hover:bg-white/20 rounded-full transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-3 mb-2 font-medium opacity-80 uppercase tracking-widest text-xs">
+                <User className="w-4 h-4" />
+                Configurações da Escola
+              </div>
+              <h2 className="text-2xl font-bold">Editar Perfil</h2>
+            </div>
+
+            <form onSubmit={handleProfileSubmit} className="p-6 space-y-5">
+              <div className="space-y-4">
+                {/* Logo Preview \u0026 Upload */}
+                <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                  <div className="w-20 h-20 bg-white rounded-xl border-2 border-dashed border-gray-200 flex items-center justify-center overflow-hidden shrink-0">
+                    {profileForm.logo ? (
+                      <img src={profileForm.logo} alt="Preview" className="w-full h-full object-contain" />
+                    ) : (
+                      <ImageIcon className="w-8 h-8 text-gray-300" />
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <label className="block text-sm font-bold text-gray-700">Logo da Escola</label>
+                    <input
+                      type="text"
+                      placeholder="URL da imagem ou Base64"
+                      value={profileForm.logo}
+                      onChange={e => setProfileForm({ ...profileForm, logo: e.target.value })}
+                      className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                    />
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-600 cursor-pointer hover:bg-gray-50 transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      Upload Local
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={e => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            const reader = new FileReader();
+                            reader.onloadend = () => {
+                              setProfileForm({ ...profileForm, logo: reader.result as string });
+                            };
+                            reader.readAsDataURL(file);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-bold text-gray-700 flex items-center gap-2">
+                      <Globe className="w-4 h-4 text-gray-400" />
+                      Nome da Escola
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={profileForm.name}
+                      onChange={e => setProfileForm({ ...profileForm, name: e.target.value })}
+                      className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-bold text-gray-700 flex items-center gap-2">
+                        <User className="w-4 h-4 text-gray-400" />
+                        Login
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={profileForm.login}
+                        onChange={e => setProfileForm({ ...profileForm, login: e.target.value })}
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-sm font-bold text-gray-700 flex items-center gap-2">
+                        <Key className="w-4 h-4 text-gray-400" />
+                        Senha
+                      </label>
+                      <input
+                        type="password"
+                        required
+                        value={profileForm.password}
+                        onChange={e => setProfileForm({ ...profileForm, password: e.target.value })}
+                        className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  className="flex-1 px-6 py-3.5 border border-gray-200 text-gray-600 font-bold rounded-2xl hover:bg-gray-50 transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 px-6 py-3.5 bg-primary text-white font-bold rounded-2xl hover:bg-primary/90 transition-all shadow-lg shadow-primary/20"
+                >
+                  Salvar Alterações
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
